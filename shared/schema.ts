@@ -1,10 +1,11 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, timestamp, boolean, index, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 export const accountabilityEntries = pgTable("accountability_entries", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
   date: text("date").notNull(),
   rep: text("rep").notNull(),
   territory: text("territory"),
@@ -32,6 +33,7 @@ export const insertAccountabilityEntrySchema = createInsertSchema(accountability
   createdAt: true,
   updatedAt: true,
 }).extend({
+  userId: z.string().min(1, "User ID is required"),
   rep: z.string().min(1, "Rep name is required"),
   date: z.string().min(1, "Date is required"),
 });
@@ -42,16 +44,100 @@ export type InsertAccountabilityEntry = z.infer<typeof insertAccountabilityEntry
 export type UpdateAccountabilityEntry = z.infer<typeof updateAccountabilityEntrySchema>;
 export type AccountabilityEntry = typeof accountabilityEntries.$inferSelect;
 
+// Session storage table for Replit Auth
+export const sessions = pgTable(
+  "sessions",
+  {
+    sid: varchar("sid").primaryKey(),
+    sess: jsonb("sess").notNull(),
+    expire: timestamp("expire").notNull(),
+  },
+  (table) => [index("IDX_session_expire").on(table.expire)],
+);
+
+// User storage table compatible with Replit Auth
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+  email: varchar("email").unique(),
+  firstName: varchar("first_name"),
+  lastName: varchar("last_name"),
+  profileImageUrl: varchar("profile_image_url"),
+  // Sales rep specific fields
+  territory: text("territory"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+// Lead/Contact Management Schema
+export const leads = pgTable("leads", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(), // Associated sales rep
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  email: text("email"),
+  phone: text("phone"),
+  address: text("address"),
+  city: text("city"),
+  state: text("state"),
+  zipCode: text("zip_code"),
+  company: text("company"),
+  notes: text("notes"),
+  status: text("status").notNull().default("new"), // new, contacted, qualified, converted, lost
+  source: text("source"), // imported, referral, canvassing, etc.
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
+// Lead interaction tracking
+export const leadInteractions = pgTable("lead_interactions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  leadId: varchar("lead_id").notNull(),
+  userId: varchar("user_id").notNull(),
+  type: text("type").notNull(), // call, text, email, door_knock, meeting
+  notes: text("notes"),
+  outcome: text("outcome"), // contacted, no_answer, appointment_set, not_interested, etc.
+  scheduledAt: timestamp("scheduled_at"),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// CSV Import tracking
+export const csvImports = pgTable("csv_imports", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  filename: text("filename").notNull(),
+  totalRows: integer("total_rows").notNull(),
+  successfulRows: integer("successful_rows").notNull(),
+  errorRows: integer("error_rows").notNull(),
+  status: text("status").notNull().default("processing"), // processing, completed, failed
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Schema types for Replit Auth compatibility
+export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
+
+// Schema types for lead management
+export const insertLeadSchema = createInsertSchema(leads).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertLeadInteractionSchema = createInsertSchema(leadInteractions).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertCsvImportSchema = createInsertSchema(csvImports).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type Lead = typeof leads.$inferSelect;
+export type InsertLead = z.infer<typeof insertLeadSchema>;
+export type LeadInteraction = typeof leadInteractions.$inferSelect;
+export type InsertLeadInteraction = z.infer<typeof insertLeadInteractionSchema>;
+export type CsvImport = typeof csvImports.$inferSelect;
+export type InsertCsvImport = z.infer<typeof insertCsvImportSchema>;
