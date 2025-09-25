@@ -1,0 +1,93 @@
+DAILY ACCOUNTABILITY – paste this at EOD and replace the brackets
+
+Date:
+Rep:
+Territory/Neighborhood:
+
+1) Doors knocked around inspections: [#]
+2) Doors knocked (general canvassing): [#]
+3) Flyers handed out: [#]
+
+4) Referrals – calls made: [#]
+
+5) Rehash in pipeline
+   • Calls: [#]
+   • Texts: [#]
+   • Emails: [#]
+
+6) Commercial outreach
+   • Calls: [#]
+   • Texts: [#]
+   • Emails: [#]
+
+7) Follow-ups to homeowners (all channels): [#]
+
+8) Media to Bailey
+   • Videos submitted: [#]
+   • Pictures submitted: [#]
+
+9) Sold jobs today: [#]
+
+Notes / wins / blockers (optional):
+- [brief bullets]
+want a spreadsheet or google form version of this too? i can spin one up with these exact fields and auto-totals.
+
+
+
+
+
+
+
+You said:
+how can i use this to deploy to the apple app store through replit as well
+
+
+ChatGPT said:
+
+Thought for 54s
+Got it—you can’t ship straight from Replit to the App Store, but you can do almost everything there and then use a cloud iOS builder to finish. Here are two solid paths. Pick the one that fits your comfort level.
+
+Option A (fastest): Web app on Replit → wrap with Capacitor → cloud-build iOS
+Build the form in Replit (web)
+
+Make a simple React or HTML form with your fields (doors knocked around inspections, referrals calls, flyers, rehash calls/texts/emails, media to Bailey, commercial outreach calls/texts/emails, homeowner follow-ups, sold jobs).
+
+Save each submission to a backend you control (easy choices: Supabase, Firebase, or Google Sheets via an Apps Script webhook).
+
+Bundle the web app
+
+In Replit: npm run build → produces /dist or /build.
+
+Wrap with Capacitor (adds a native iOS shell)
+
+bash
+Copy code
+npm i -D @capacitor/cli @capacitor/core
+npx cap init "Accountability Log" com.yourcompany.accountability
+# point capacitor.config to your built web folder:
+# webDir: "dist" (or "build")
+npx cap add ios
+npx cap copy
+(Optional) If you want the app to load the live Replit URL instead of bundling static files, set server: { url: "https://<your-repl>.replit.app", cleartext: true } in capacitor.config, but Apple generally prefers shipping the built assets.
+
+Push to GitHub (from Replit’s Git pane).
+
+Cloud-build for iOS (no Mac needed)
+
+Use Codemagic or EAS Build to make the .ipa:
+
+Connect your GitHub repo.
+
+Add your Apple Developer credentials, bundle ID, signing certs, and provisioning profiles in the service.
+
+Start an iOS release build. You’ll get an .ipa and/or an App Store submission.
+
+App Store Connect submission
+
+Create the app record (bundle ID must match).
+
+Upload build (your cloud builder can auto-upload).
+
+Fill out Privacy (data collection), screenshots, description, age rating, and submit for review.
+
+⚠️ Tip to pass review: Don’t ship a bare “website in a webview.” Add some native value—e.g., offline caching of daily logs, push notifications for EOD reminders, camera access for photos/videos to Bailey, Share Sheet to export a daily PDF. Capacitor plugins make this easy.
