@@ -148,14 +148,14 @@ export function AccountabilityForm({ onSubmit }: AccountabilityFormProps) {
               Associated Lead (Optional)
             </Label>
             <Select 
-              value={form.watch("leadId") || ""} 
-              onValueChange={(value) => form.setValue("leadId", value || undefined)}
+              value={form.watch("leadId") || "none"} 
+              onValueChange={(value) => form.setValue("leadId", value === "none" ? undefined : value)}
             >
               <SelectTrigger data-testid="select-lead">
                 <SelectValue placeholder="Select a lead (optional)" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">No lead selected</SelectItem>
+                <SelectItem value="none">No lead selected</SelectItem>
                 {(leads as Lead[]).map((lead) => (
                   <SelectItem key={lead.id} value={lead.id}>
                     {lead.firstName} {lead.lastName} 
