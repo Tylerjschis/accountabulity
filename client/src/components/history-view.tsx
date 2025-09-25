@@ -48,7 +48,7 @@ export function HistoryView({ onUpdate }: HistoryViewProps) {
   // Delete entry mutation
   const deleteEntryMutation = useMutation({
     mutationFn: async (id: string) => {
-      return await apiRequest(`/api/accountability-entries/${id}`, 'DELETE');
+      return await apiRequest('DELETE', `/api/accountability-entries/${id}`);
     },
     onSuccess: () => {
       toast({

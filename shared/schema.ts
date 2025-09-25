@@ -23,6 +23,7 @@ export const accountabilityEntries = pgTable("accountability_entries", {
   videosSubmitted: integer("videos_submitted").notNull().default(0),
   picturesSubmitted: integer("pictures_submitted").notNull().default(0),
   soldJobs: integer("sold_jobs").notNull().default(0),
+  leadId: varchar("lead_id"), // Optional association with a lead
   notes: text("notes"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

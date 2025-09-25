@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { isUnauthorizedError } from "@/lib/authUtils";
-import { Upload, Plus, Phone, Mail, MapPin, Building, FileText, Calendar, Edit } from "lucide-react";
+import { Upload, Plus, Phone, Mail, MapPin, Building, FileText, Calendar, Edit, Trash2 } from "lucide-react";
 import type { Lead, InsertLead } from "@shared/schema";
 
 export function Leads() {
@@ -99,7 +99,7 @@ export function Leads() {
   // Add lead mutation
   const addLeadMutation = useMutation({
     mutationFn: async (leadData: Partial<InsertLead>) => {
-      return await apiRequest('/api/leads', 'POST', leadData);
+      return await apiRequest('POST', '/api/leads', leadData);
     },
     onSuccess: () => {
       toast({
@@ -133,7 +133,7 @@ export function Leads() {
   // Edit lead mutation
   const editLeadMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<InsertLead> }) => {
-      return await apiRequest(`/api/leads/${id}`, 'PATCH', data);
+      return await apiRequest('PATCH', `/api/leads/${id}`, data);
     },
     onSuccess: () => {
       toast({
@@ -159,6 +159,38 @@ export function Leads() {
       toast({
         title: "Error",
         description: "Failed to update lead.",
+        variant: "destructive",
+      });
+    }
+  });
+
+  // Delete lead mutation
+  const deleteLeadMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return await apiRequest('DELETE', `/api/leads/${id}`);
+    },
+    onSuccess: () => {
+      toast({
+        title: "Lead Deleted",
+        description: "Lead has been deleted successfully.",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
+    },
+    onError: (error: Error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to delete lead.",
         variant: "destructive",
       });
     }
@@ -244,6 +276,12 @@ export function Leads() {
         status: editingLead.status,
       }
     });
+  };
+
+  const handleDeleteLead = (lead: Lead) => {
+    if (window.confirm(`Are you sure you want to delete ${lead.firstName} ${lead.lastName}? This action cannot be undone.`)) {
+      deleteLeadMutation.mutate(lead.id);
+    }
   };
 
   const getStatusColor = (status: string) => {
@@ -609,7 +647,7 @@ export function Leads() {
                       <Calendar className="h-3 w-3" />
                       <span>Added {new Date(lead.createdAt!).toLocaleDateString()}</span>
                     </div>
-                    <div className="flex justify-end pt-2">
+                    <div className="flex justify-end gap-2 pt-2">
                       <Button
                         variant="outline"
                         size="sm"
@@ -619,6 +657,17 @@ export function Leads() {
                       >
                         <Edit className="h-3 w-3" />
                         Edit
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleDeleteLead(lead)}
+                        disabled={deleteLeadMutation.isPending}
+                        className="flex items-center gap-1 text-red-600 hover:text-red-700"
+                        data-testid={`button-delete-lead-${lead.id}`}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Delete
                       </Button>
                     </div>
                   </div>

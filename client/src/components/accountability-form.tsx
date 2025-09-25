@@ -1,14 +1,16 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
-import { insertAccountabilityEntrySchema, type InsertAccountabilityEntry } from "@shared/schema";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { insertAccountabilityEntrySchema, type InsertAccountabilityEntry, type Lead } from "@shared/schema";
 import { FloatingInput, FloatingTextarea } from "@/components/ui/floating-input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { isUnauthorizedError } from "@/lib/authUtils";
-import { Calendar, User, Home, DoorOpen, Phone, Camera, Save } from "lucide-react";
+import { Calendar, User, Home, DoorOpen, Phone, Camera, Save, Users } from "lucide-react";
 
 interface AccountabilityFormProps {
   onSubmit?: () => void;
@@ -24,6 +26,11 @@ type FormData = Omit<InsertAccountabilityEntry, 'userId' | 'rep'>;
 
 export function AccountabilityForm({ onSubmit }: AccountabilityFormProps) {
   const { toast } = useToast();
+  
+  // Fetch leads for selection
+  const { data: leads = [] } = useQuery({
+    queryKey: ["/api/leads"],
+  });
   
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
@@ -44,13 +51,14 @@ export function AccountabilityForm({ onSubmit }: AccountabilityFormProps) {
       videosSubmitted: 0,
       picturesSubmitted: 0,
       soldJobs: 0,
+      leadId: "",
       notes: "",
     },
   });
 
   const createEntryMutation = useMutation({
     mutationFn: async (data: FormData) => {
-      return await apiRequest('/api/accountability-entries', 'POST', data);
+      return await apiRequest('POST', '/api/accountability-entries', data);
     },
     onSuccess: () => {
       form.reset({
@@ -70,6 +78,7 @@ export function AccountabilityForm({ onSubmit }: AccountabilityFormProps) {
         videosSubmitted: 0,
         picturesSubmitted: 0,
         soldJobs: 0,
+        leadId: "",
         notes: "",
       });
       
@@ -133,6 +142,32 @@ export function AccountabilityForm({ onSubmit }: AccountabilityFormProps) {
             error={form.formState.errors.territory?.message}
             data-testid="input-territory"
           />
+          
+          <div className="space-y-2">
+            <Label htmlFor="leadId" className="text-sm font-medium">
+              Associated Lead (Optional)
+            </Label>
+            <Select 
+              value={form.watch("leadId") || ""} 
+              onValueChange={(value) => form.setValue("leadId", value || undefined)}
+            >
+              <SelectTrigger data-testid="select-lead">
+                <SelectValue placeholder="Select a lead (optional)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">No lead selected</SelectItem>
+                {(leads as Lead[]).map((lead) => (
+                  <SelectItem key={lead.id} value={lead.id}>
+                    {lead.firstName} {lead.lastName} 
+                    {lead.company && ` - ${lead.company}`}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Associate this activity with a specific lead to track progress
+            </p>
+          </div>
         </CardContent>
       </Card>
 
