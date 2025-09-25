@@ -46,11 +46,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get a specific accountability entry
-  app.get("/api/accountability-entries/:id", isAuthenticated, async (req, res) => {
+  app.get("/api/accountability-entries/:id", isAuthenticated, async (req: any, res) => {
     try {
+      const userId = req.user.claims.sub;
       const entry = await storage.getAccountabilityEntry(req.params.id);
       if (!entry) {
         return res.status(404).json({ message: "Entry not found" });
+      }
+      // Verify user owns this entry
+      if (entry.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
       }
       res.json(entry);
     } catch (error) {
@@ -87,8 +92,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update an accountability entry
-  app.patch("/api/accountability-entries/:id", isAuthenticated, async (req, res) => {
+  app.patch("/api/accountability-entries/:id", isAuthenticated, async (req: any, res) => {
     try {
+      const userId = req.user.claims.sub;
+      
+      // First check if entry exists and user owns it
+      const existingEntry = await storage.getAccountabilityEntry(req.params.id);
+      if (!existingEntry) {
+        return res.status(404).json({ message: "Entry not found" });
+      }
+      if (existingEntry.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
       const result = updateAccountabilityEntrySchema.safeParse(req.body);
       if (!result.success) {
         return res.status(400).json({ 
@@ -107,8 +123,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete an accountability entry
-  app.delete("/api/accountability-entries/:id", isAuthenticated, async (req, res) => {
+  app.delete("/api/accountability-entries/:id", isAuthenticated, async (req: any, res) => {
     try {
+      const userId = req.user.claims.sub;
+      
+      // First check if entry exists and user owns it
+      const existingEntry = await storage.getAccountabilityEntry(req.params.id);
+      if (!existingEntry) {
+        return res.status(404).json({ message: "Entry not found" });
+      }
+      if (existingEntry.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
       const success = await storage.deleteAccountabilityEntry(req.params.id);
       if (!success) {
         return res.status(404).json({ message: "Entry not found" });
@@ -133,11 +160,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get specific lead
-  app.get("/api/leads/:id", isAuthenticated, async (req, res) => {
+  app.get("/api/leads/:id", isAuthenticated, async (req: any, res) => {
     try {
+      const userId = req.user.claims.sub;
       const lead = await storage.getLead(req.params.id);
       if (!lead) {
         return res.status(404).json({ message: "Lead not found" });
+      }
+      // Verify user owns this lead
+      if (lead.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
       }
       res.json(lead);
     } catch (error) {
@@ -166,8 +198,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update lead
-  app.patch("/api/leads/:id", isAuthenticated, async (req, res) => {
+  app.patch("/api/leads/:id", isAuthenticated, async (req: any, res) => {
     try {
+      const userId = req.user.claims.sub;
+      
+      // First check if lead exists and user owns it
+      const existingLead = await storage.getLead(req.params.id);
+      if (!existingLead) {
+        return res.status(404).json({ message: "Lead not found" });
+      }
+      if (existingLead.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
       const lead = await storage.updateLead(req.params.id, req.body);
       if (!lead) {
         return res.status(404).json({ message: "Lead not found" });
@@ -179,8 +222,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete lead
-  app.delete("/api/leads/:id", isAuthenticated, async (req, res) => {
+  app.delete("/api/leads/:id", isAuthenticated, async (req: any, res) => {
     try {
+      const userId = req.user.claims.sub;
+      
+      // First check if lead exists and user owns it
+      const existingLead = await storage.getLead(req.params.id);
+      if (!existingLead) {
+        return res.status(404).json({ message: "Lead not found" });
+      }
+      if (existingLead.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
       const success = await storage.deleteLead(req.params.id);
       if (!success) {
         return res.status(404).json({ message: "Lead not found" });
