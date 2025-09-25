@@ -1,0 +1,175 @@
+Yes—since you have a Mac, you don’t need Codemagic/Appflow at all. The **free** routes are:
+
+**1) Xcode (free) — recommended**
+Archive & upload straight from your Mac. No CI needed.
+
+**2) Fastlane (free, open-source)**
+Automates builds/signing/upload on your Mac. Great once you’ve done one manual upload.
+
+**3) GitHub Actions (free minutes) + self-hosted runner (your Mac)**
+If you want “CI”, run the job on your own Mac for \$0.
+
+Below is the quickest path to ship with each.
+
+---
+
+# A) Ship with Xcode (free)
+
+1. Build web assets & sync Capacitor
+
+```bash
+npm run build
+npx cap sync ios
+# if pods aren’t installed on first run:
+cd ios/App && pod install && cd ../..
+```
+
+2. Open the iOS project
+
+```bash
+npx cap open ios
+```
+
+3. In Xcode → **Signing & Capabilities**
+
+* Target: **App**
+* **Bundle Identifier** = your final ID (must match App Store Connect app)
+* **Team** = your Apple Developer team
+* Check **Automatically manage signing**
+
+4. Update metadata
+
+* **Version** (e.g., 1.0.0) and **Build** (increment each upload)
+* **Deployment target** (iOS 13+ is safe)
+
+5. Permissions (if you’ll use them later) — add to **Info.plist**
+
+```xml
+<key>NSCameraUsageDescription</key>
+<string>Capture photos/videos for daily logs.</string>
+<key>NSPhotoLibraryAddUsageDescription</key>
+<string>Save media related to jobs.</string>
+<key>NSUserNotificationUsageDescription</key>
+<string>Send reminders for end-of-day submissions.</string>
+```
+
+6. App icons
+   Drop generated icons into:
+   `ios/App/App/Assets.xcassets/AppIcon.appiconset/` (no transparency).
+
+7. Archive & Upload
+
+* Select **Any iOS Device (arm64)**
+* **Product → Archive**
+* **Distribute App → App Store Connect → Upload**
+
+8. In **App Store Connect**
+
+* Create the app (if not already), fill Privacy, screenshots, description
+* Attach the uploaded build → **Submit for Review**
+
+> Alternative free uploader: **Transporter** app (Mac App Store). Export an `.ipa` from Xcode Organizer and upload via Transporter.
+
+---
+
+# B) Automate with Fastlane (free)
+
+1. Install & initialize
+
+```bash
+xcode-select --install
+sudo gem install fastlane -NV   # or `brew install fastlane`
+cd ios/App
+fastlane init
+```
+
+2. Example `Fastfile` (minimal):
+
+```ruby
+default_platform(:ios)
+
+platform :ios do
+  desc "Build & upload to App Store Connect"
+  lane :release do
+    sh("cd ../.. && npm run build && npx cap sync ios")
+    gym(                       # builds .ipa
+      workspace: "App.xcworkspace",
+      scheme: "App",
+      configuration: "Release"
+    )
+    upload_to_app_store(      # uploads to ASC (TestFlight/App Store)
+      submit_for_review: false,
+      skip_screenshots: true,
+      skip_metadata: true
+    )
+  end
+end
+```
+
+Run it:
+
+```bash
+cd ios/App
+fastlane release
+```
+
+(First run will prompt for App Store Connect API key / login. It’s all local & free.)
+
+---
+
+# C) Free “CI” with GitHub Actions + self-hosted Mac runner
+
+1. On your Mac (once):
+
+```bash
+# In GitHub repo settings, create a self-hosted runner and follow the instructions it gives you.
+# Then allow it to run workflows on your repo/branch.
+```
+
+2. Add `.github/workflows/ios.yml`:
+
+```yaml
+name: iOS Build (Capacitor)
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: self-hosted  # your Mac runner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Install deps & build web
+        run: |
+          npm ci
+          npm run build
+          npx cap sync ios
+      - name: Pod install
+        run: |
+          cd ios/App
+          pod install
+      - name: Xcode archive
+        run: |
+          cd ios/App
+          xcodebuild -workspace App.xcworkspace \
+            -scheme App -configuration Release \
+            -archivePath $PWD/build/App.xcarchive clean archive
+      # (Optional) Notarize/export IPA/upload with fastlane in later steps
+```
+
+This costs \$0 because the Mac is yours; GitHub just orchestrates.
+
+---
+
+## Quick sanity checklist
+
+* Run `npx cap sync ios` after **every** web change before archiving.
+* Do **not** rely on `server.url` in production; bundle the built `dist/` files.
+* Ensure **bundle ID** matches the app in App Store Connect.
+* Add clear **usage descriptions** for any native feature you touch.
+* Provide 6.7" and 6.1" iPhone screenshots at minimum.
+
+If you want, tell me your bundle ID and whether you’ll use camera/photos/notifications on v1.0, and I’ll tailor the exact **Info.plist** keys and a one-click **fastlane** lane for you.
