@@ -1,4 +1,9 @@
 import { 
+  users,
+  accountabilityEntries,
+  leads,
+  leadInteractions,
+  csvImports,
   type User, 
   type UpsertUser, 
   type AccountabilityEntry, 
@@ -11,7 +16,8 @@ import {
   type CsvImport,
   type InsertCsvImport
 } from "@shared/schema";
-import { randomUUID } from "crypto";
+import { db } from "./db";
+import { eq, desc } from "drizzle-orm";
 
 export interface IStorage {
   // User operations (required for Replit Auth)
@@ -43,222 +49,166 @@ export interface IStorage {
   updateCsvImport(id: string, updates: Partial<InsertCsvImport>): Promise<CsvImport | undefined>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-  private accountabilityEntries: Map<string, AccountabilityEntry>;
-  private leads: Map<string, Lead>;
-  private leadInteractions: Map<string, LeadInteraction>;
-  private csvImports: Map<string, CsvImport>;
-
-  constructor() {
-    this.users = new Map();
-    this.accountabilityEntries = new Map();
-    this.leads = new Map();
-    this.leadInteractions = new Map();
-    this.csvImports = new Map();
-  }
-
+export class DatabaseStorage implements IStorage {
   // User operations (required for Replit Auth)
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
   }
 
   async upsertUser(userData: UpsertUser): Promise<User> {
-    const existing = this.users.get(userData.id!);
-    const now = new Date();
-    
-    const user: User = {
-      id: userData.id!,
-      email: userData.email || null,
-      firstName: userData.firstName || null,
-      lastName: userData.lastName || null,
-      profileImageUrl: userData.profileImageUrl || null,
-      territory: userData.territory || existing?.territory || null,
-      isActive: userData.isActive ?? existing?.isActive ?? true,
-      createdAt: existing?.createdAt || now,
-      updatedAt: now,
-    };
-    
-    this.users.set(user.id, user);
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
     return user;
   }
 
   // Accountability entries
   async getAccountabilityEntries(userId?: string): Promise<AccountabilityEntry[]> {
-    let entries = Array.from(this.accountabilityEntries.values());
-    
     if (userId) {
-      entries = entries.filter(entry => entry.userId === userId);
+      return await db
+        .select()
+        .from(accountabilityEntries)
+        .where(eq(accountabilityEntries.userId, userId))
+        .orderBy(desc(accountabilityEntries.createdAt));
     }
-    
-    return entries.sort(
-      (a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime()
-    );
+    return await db
+      .select()
+      .from(accountabilityEntries)
+      .orderBy(desc(accountabilityEntries.createdAt));
   }
 
   async getAccountabilityEntry(id: string): Promise<AccountabilityEntry | undefined> {
-    return this.accountabilityEntries.get(id);
-  }
-
-  async createAccountabilityEntry(insertEntry: InsertAccountabilityEntry): Promise<AccountabilityEntry> {
-    const id = randomUUID();
-    const now = new Date();
-    const entry: AccountabilityEntry = {
-      doorsInspections: 0,
-      doorsCanvassing: 0,
-      flyers: 0,
-      referralCalls: 0,
-      rehashCalls: 0,
-      rehashTexts: 0,
-      rehashEmails: 0,
-      commercialCalls: 0,
-      commercialTexts: 0,
-      commercialEmails: 0,
-      followUps: 0,
-      videosSubmitted: 0,
-      picturesSubmitted: 0,
-      soldJobs: 0,
-      ...insertEntry,
-      territory: insertEntry.territory || null,
-      notes: insertEntry.notes || null,
-      id,
-      createdAt: now,
-      updatedAt: now,
-    };
-    this.accountabilityEntries.set(id, entry);
+    const [entry] = await db
+      .select()
+      .from(accountabilityEntries)
+      .where(eq(accountabilityEntries.id, id));
     return entry;
   }
 
-  async updateAccountabilityEntry(id: string, updateEntry: UpdateAccountabilityEntry): Promise<AccountabilityEntry | undefined> {
-    const existing = this.accountabilityEntries.get(id);
-    if (!existing) return undefined;
+  async createAccountabilityEntry(entry: InsertAccountabilityEntry): Promise<AccountabilityEntry> {
+    const [created] = await db
+      .insert(accountabilityEntries)
+      .values(entry)
+      .returning();
+    return created;
+  }
 
-    const updated: AccountabilityEntry = {
-      ...existing,
-      ...updateEntry,
-      updatedAt: new Date(),
-    };
-    this.accountabilityEntries.set(id, updated);
+  async updateAccountabilityEntry(id: string, entry: UpdateAccountabilityEntry): Promise<AccountabilityEntry | undefined> {
+    const [updated] = await db
+      .update(accountabilityEntries)
+      .set({ ...entry, updatedAt: new Date() })
+      .where(eq(accountabilityEntries.id, id))
+      .returning();
     return updated;
   }
 
   async deleteAccountabilityEntry(id: string): Promise<boolean> {
-    return this.accountabilityEntries.delete(id);
+    const result = await db
+      .delete(accountabilityEntries)
+      .where(eq(accountabilityEntries.id, id));
+    return result.rowCount > 0;
   }
 
   // Lead management
   async getLeads(userId: string): Promise<Lead[]> {
-    return Array.from(this.leads.values())
-      .filter(lead => lead.userId === userId)
-      .sort((a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime());
+    return await db
+      .select()
+      .from(leads)
+      .where(eq(leads.userId, userId))
+      .orderBy(desc(leads.createdAt));
   }
 
   async getLead(id: string): Promise<Lead | undefined> {
-    return this.leads.get(id);
-  }
-
-  async createLead(insertLead: InsertLead): Promise<Lead> {
-    const id = randomUUID();
-    const now = new Date();
-    const lead: Lead = {
-      ...insertLead,
-      email: insertLead.email || null,
-      phone: insertLead.phone || null,
-      address: insertLead.address || null,
-      city: insertLead.city || null,
-      state: insertLead.state || null,
-      zipCode: insertLead.zipCode || null,
-      company: insertLead.company || null,
-      notes: insertLead.notes || null,
-      source: insertLead.source || null,
-      id,
-      createdAt: now,
-      updatedAt: now,
-    };
-    this.leads.set(id, lead);
+    const [lead] = await db
+      .select()
+      .from(leads)
+      .where(eq(leads.id, id));
     return lead;
   }
 
-  async updateLead(id: string, updateLead: Partial<InsertLead>): Promise<Lead | undefined> {
-    const existing = this.leads.get(id);
-    if (!existing) return undefined;
+  async createLead(lead: InsertLead): Promise<Lead> {
+    const [created] = await db
+      .insert(leads)
+      .values(lead)
+      .returning();
+    return created;
+  }
 
-    const updated: Lead = {
-      ...existing,
-      ...updateLead,
-      updatedAt: new Date(),
-    };
-    this.leads.set(id, updated);
+  async updateLead(id: string, lead: Partial<InsertLead>): Promise<Lead | undefined> {
+    const [updated] = await db
+      .update(leads)
+      .set({ ...lead, updatedAt: new Date() })
+      .where(eq(leads.id, id))
+      .returning();
     return updated;
   }
 
   async deleteLead(id: string): Promise<boolean> {
-    return this.leads.delete(id);
+    const result = await db
+      .delete(leads)
+      .where(eq(leads.id, id));
+    return result.rowCount > 0;
   }
 
-  async bulkCreateLeads(leads: InsertLead[]): Promise<Lead[]> {
-    const createdLeads: Lead[] = [];
-    for (const leadData of leads) {
-      const lead = await this.createLead(leadData);
-      createdLeads.push(lead);
-    }
-    return createdLeads;
+  async bulkCreateLeads(leadsData: InsertLead[]): Promise<Lead[]> {
+    if (leadsData.length === 0) return [];
+    return await db
+      .insert(leads)
+      .values(leadsData)
+      .returning();
   }
 
   // Lead interactions
   async getLeadInteractions(leadId: string): Promise<LeadInteraction[]> {
-    return Array.from(this.leadInteractions.values())
-      .filter(interaction => interaction.leadId === leadId)
-      .sort((a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime());
+    return await db
+      .select()
+      .from(leadInteractions)
+      .where(eq(leadInteractions.leadId, leadId))
+      .orderBy(desc(leadInteractions.createdAt));
   }
 
-  async createLeadInteraction(insertInteraction: InsertLeadInteraction): Promise<LeadInteraction> {
-    const id = randomUUID();
-    const now = new Date();
-    const interaction: LeadInteraction = {
-      ...insertInteraction,
-      notes: insertInteraction.notes || null,
-      outcome: insertInteraction.outcome || null,
-      scheduledAt: insertInteraction.scheduledAt || null,
-      completedAt: insertInteraction.completedAt || null,
-      id,
-      createdAt: now,
-    };
-    this.leadInteractions.set(id, interaction);
-    return interaction;
+  async createLeadInteraction(interaction: InsertLeadInteraction): Promise<LeadInteraction> {
+    const [created] = await db
+      .insert(leadInteractions)
+      .values(interaction)
+      .returning();
+    return created;
   }
 
   // CSV imports
   async getCsvImports(userId: string): Promise<CsvImport[]> {
-    return Array.from(this.csvImports.values())
-      .filter(csvImport => csvImport.userId === userId)
-      .sort((a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime());
+    return await db
+      .select()
+      .from(csvImports)
+      .where(eq(csvImports.userId, userId))
+      .orderBy(desc(csvImports.createdAt));
   }
 
-  async createCsvImport(insertCsvImport: InsertCsvImport): Promise<CsvImport> {
-    const id = randomUUID();
-    const now = new Date();
-    const csvImport: CsvImport = {
-      ...insertCsvImport,
-      status: insertCsvImport.status || "processing",
-      id,
-      createdAt: now,
-    };
-    this.csvImports.set(id, csvImport);
-    return csvImport;
+  async createCsvImport(csvImport: InsertCsvImport): Promise<CsvImport> {
+    const [created] = await db
+      .insert(csvImports)
+      .values(csvImport)
+      .returning();
+    return created;
   }
 
   async updateCsvImport(id: string, updates: Partial<InsertCsvImport>): Promise<CsvImport | undefined> {
-    const existing = this.csvImports.get(id);
-    if (!existing) return undefined;
-
-    const updated: CsvImport = {
-      ...existing,
-      ...updates,
-    };
-    this.csvImports.set(id, updated);
+    const [updated] = await db
+      .update(csvImports)
+      .set(updates)
+      .where(eq(csvImports.id, id))
+      .returning();
     return updated;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
