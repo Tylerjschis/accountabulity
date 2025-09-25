@@ -31,6 +31,9 @@ export const insertAccountabilityEntrySchema = createInsertSchema(accountability
   id: true,
   createdAt: true,
   updatedAt: true,
+}).extend({
+  rep: z.string().min(1, "Rep name is required"),
+  date: z.string().min(1, "Date is required"),
 });
 
 export const updateAccountabilityEntrySchema = insertAccountabilityEntrySchema.partial();
